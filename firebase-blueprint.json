@@ -1,0 +1,106 @@
+{
+  "entities": {
+    "BacktestResult": {
+      "title": "Backtest Result",
+      "description": "Result of a market analysis backtest.",
+      "type": "object",
+      "properties": {
+        "timestamp": { "type": "string", "format": "date-time" },
+        "timeframe": { "type": "string" },
+        "totalTrades": { "type": "integer" },
+        "winRate": { "type": "number" },
+        "profit": { "type": "number" },
+        "pnl": { "type": "number" },
+        "maxDrawdown": { "type": "number" },
+        "config": { "type": "object" }
+      },
+      "required": ["timestamp", "timeframe"]
+    },
+    "SignalLog": {
+      "title": "Signal Log",
+      "description": "A record of a triggered market signal.",
+      "type": "object",
+      "properties": {
+        "timestamp": { "type": "string", "format": "date-time" },
+        "type": { "type": "string", "enum": ["superPower", "divergence", "vacuum", "reversal"] },
+        "direction": { "type": "string", "enum": ["up", "down", "none"] },
+        "price": { "type": "number" },
+        "cc": { "type": "number" },
+        "timeframe": { "type": "string" }
+      },
+      "required": ["timestamp", "type", "direction", "price", "cc", "timeframe"]
+    },
+    "HourlyLog": {
+      "title": "Hourly Log",
+      "description": "Snapshot of market state for historical tracking.",
+      "type": "object",
+      "properties": {
+        "timestamp": { "type": "string", "format": "date-time" },
+        "price": { "type": "number" },
+        "cc": { "type": "number" },
+        "state": { "type": "string" },
+        "timeframe": { "type": "string" }
+      },
+      "required": ["timestamp", "price", "cc", "timeframe"]
+    },
+    "UserSettings": {
+      "title": "User Settings",
+      "description": "User specific configuration and states for cross-device sync.",
+      "type": "object",
+      "properties": {
+        "lockedPivots": { "type": "object" },
+        "stressState": { "type": "object" },
+        "sevenTypeAlarm": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "MarketStatus": {
+      "title": "Market Status",
+      "description": "Real-time market metrics for a specific timeframe.",
+      "type": "object",
+      "properties": {
+        "price": { "type": "number" },
+        "cc": { "type": "number" },
+        "state": { "type": "string" },
+        "timeframe": { "type": "string" },
+        "lastUpdated": { "type": "object" }
+      }
+    },
+    "SystemConfig": {
+      "title": "System Config",
+      "description": "Global system state and configuration.",
+      "type": "object",
+      "properties": {
+        "lastSync": { "type": "string" },
+        "online": { "type": "boolean" },
+        "activeTimeframes": { "type": "array" }
+      }
+    }
+  },
+  "firestore": {
+    "/backtests/{backtestId}": {
+      "schema": "BacktestResult",
+      "description": "Collection of backtest results."
+    },
+    "/signals/{signalId}": {
+      "schema": "SignalLog",
+      "description": "Collection of market signals."
+    },
+    "/hourly_logs/{logId}": {
+      "schema": "HourlyLog",
+      "description": "Periodic snapshots of market data."
+    },
+    "/market_status/{tf}": {
+      "schema": "MarketStatus",
+      "description": "Real-time market status by timeframe."
+    },
+    "/system_config/{configId}": {
+      "schema": "SystemConfig",
+      "description": "Global system configuration."
+    },
+    "/users/{userId}": {
+      "schema": "UserSettings",
+      "description": "Global user settings and sync states."
+    }
+  }
+}

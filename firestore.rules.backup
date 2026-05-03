@@ -1,0 +1,86 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Primitives
+    function isSignedIn() { return request.auth != null; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    
+    // Validation Helpers
+    function isValidBacktest(data) {
+      return data.keys().hasAll(['timestamp', 'timeframe']) &&
+             data.timestamp is string &&
+             data.timeframe is string &&
+             data.timeframe.size() <= 10;
+    }
+
+    function isValidSignal(data) {
+      return data.keys().hasAll(['timestamp', 'type', 'direction', 'price', 'cc', 'timeframe']) &&
+             data.timestamp is string &&
+             data.type in ['superPower', 'divergence', 'vacuum', 'reversal'] &&
+             data.direction in ['up', 'down', 'none'] &&
+             data.price is number &&
+             data.cc is number &&
+             data.timeframe is string;
+    }
+
+    function isValidHourlyLog(data) {
+      return data.keys().hasAll(['timestamp', 'price', 'cc', 'timeframe']) &&
+             data.timestamp is string &&
+             data.price is number &&
+             data.cc is number &&
+             data.timeframe is string;
+    }
+
+    function isValidMarketStatus(data) {
+      return data.keys().hasAll(['price', 'cc', 'state', 'timeframe']) &&
+             data.price is number &&
+             data.cc is number &&
+             data.state is string &&
+             data.timeframe is string;
+    }
+
+    // Collections
+    match /market_status/{tf} {
+      allow read, write: if true;
+    }
+
+    match /system_config/{configId} {
+      allow read, write: if true;
+    }
+
+    match /backtests/{backtestId} {
+      allow get: if true;
+      allow list: if true;
+      allow create: if isSignedIn() && isValidId(backtestId) && isValidBacktest(incoming());
+      allow update: if false; // Results are immutable
+      allow delete: if isSignedIn();
+    }
+
+    match /signals/{signalId} {
+      allow get: if true;
+      allow list: if true;
+      allow create: if isSignedIn() && isValidId(signalId) && isValidSignal(incoming());
+      allow update: if false;
+      allow delete: if isSignedIn();
+    }
+
+    match /hourly_logs/{logId} {
+      allow get: if true;
+      allow list: if true;
+      allow create: if isSignedIn() && isValidId(logId) && isValidHourlyLog(incoming());
+      allow update: if false;
+      allow delete: if isSignedIn();
+    }
+
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+  }
+}

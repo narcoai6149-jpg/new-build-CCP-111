@@ -1,0 +1,118 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- PHASE 3: Primitives ---
+    function isSignedIn() { return request.auth != null; }
+    function isVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    
+    // Admin check - Using user email from context
+    function isAdmin() { 
+      return isVerified() && (
+        request.auth.token.email == 'narco.ai6149@gmail.com'
+      ); 
+    }
+
+    // --- Validation Helpers ---
+    
+    function isValidBacktest(data) {
+      let requiredFields = ['timestamp', 'timeframe', 'userId', 'createdAt'];
+      return data.keys().hasAll(requiredFields) &&
+             data.userId == request.auth.uid &&
+             data.timestamp is string && data.timestamp.size() <= 100 &&
+             data.timeframe is string && data.timeframe.size() <= 20 &&
+             data.createdAt == request.time;
+    }
+
+    function isValidSignal(data) {
+      let requiredFields = ['timestamp', 'type', 'direction', 'price', 'cc', 'timeframe', 'userId', 'createdAt'];
+      return data.keys().hasAll(requiredFields) &&
+             data.userId == request.auth.uid &&
+             data.timestamp is string && data.timestamp.size() <= 100 &&
+             data.type in ['superPower', 'divergence', 'vacuum', 'reversal'] &&
+             data.direction in ['up', 'down', 'none'] &&
+             data.price is number &&
+             data.cc is number &&
+             data.timeframe is string && data.timeframe.size() <= 20 &&
+             data.createdAt == request.time;
+    }
+
+    function isValidHourlyLog(data) {
+      let requiredFields = ['timestamp', 'price', 'cc', 'timeframe', 'userId', 'createdAt'];
+      return data.keys().hasAll(requiredFields) &&
+             data.userId == request.auth.uid &&
+             data.timestamp is string && data.timestamp.size() <= 100 &&
+             data.price is number &&
+             data.cc is number &&
+             data.timeframe is string && data.timeframe.size() <= 20 &&
+             data.createdAt == request.time;
+    }
+
+    function isValidMarketStatus(data) {
+      return data.keys().hasAll(['price', 'cc', 'state', 'timeframe']) &&
+             data.price is number &&
+             data.cc is number &&
+             data.state is string && data.state.size() <= 100 &&
+             data.timeframe is string && data.timeframe.size() <= 20;
+    }
+
+    function isValidUserSettings(data) {
+      // Partial updates allowed via merge, but schema must stay clean
+      return (data.keys().hasAny(['lockedPivots', 'stressState', 'sevenTypeAlarm', 'updatedAt'])) &&
+             (data.updatedAt == request.time);
+    }
+
+    // --- PHASE 4: Fortress Rules ---
+
+    match /market_status/{tf} {
+      allow read: if true;
+      // Protected write: Must be verified user (or admin)
+      allow write: if isVerified() && isValidMarketStatus(incoming());
+    }
+
+    match /system_config/{configId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /backtests/{backtestId} {
+      allow get: if true;
+      // Force secure query by checking resource data userId
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerified() && isValidId(backtestId) && isValidBacktest(incoming());
+      allow update: if false; // Immutable
+      allow delete: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+    }
+
+    match /signals/{signalId} {
+      allow get: if true;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerified() && isValidId(signalId) && isValidSignal(incoming());
+      allow update: if false;
+      allow delete: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+    }
+
+    match /hourly_logs/{logId} {
+      allow get: if true;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerified() && isValidId(logId) && isValidHourlyLog(incoming());
+      allow update: if false;
+      allow delete: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() && request.auth.uid == userId && isValidUserSettings(incoming());
+      allow update: if isSignedIn() && request.auth.uid == userId && isValidUserSettings(incoming());
+      allow delete: if isAdmin();
+    }
+  }
+}
